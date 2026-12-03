@@ -21,7 +21,7 @@ namespace nav {
 /**
  * @brief Quad 地图资源模块。
  *
- * 该模块负责地图资源缓存刷新、资源缓存读取、地图导出，以及场景/路径管理。
+ * 该模块负责地图资源缓存刷新、资源缓存读取、地图导出，以及路径重命名。
  */
 class ROBOT_QUAD_API ResourceModule {
 public:

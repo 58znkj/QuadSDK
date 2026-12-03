@@ -95,6 +95,28 @@ public:
       ::robot::quad::LocalizationStateEventCallback callback,
       ::robot::quad::SubscribeOptions options = {});
 
+  /**
+   * @brief 获取当前 GNSS 信息缓存。
+   *
+   * @return 当前 GNSS 信息。
+   */
+  ::robot::quad::GnssInfo getGnssInfo() const;
+
+  /**
+   * @brief 订阅 GNSS 信息变化。
+   *
+   * @param callback GNSS 信息回调。
+   * @param options 订阅选项：`replay_latest` 表示注册后先回放当前缓存，
+   *                `only_changed` 表示仅在状态变化时回调，
+   *                `fresh_only` 表示忽略非新鲜缓存。
+   * @return 订阅句柄；析构或调用 `unsubscribe()` 后停止接收回调。
+   *
+   * @note 当底层 `/PNS/GnssInfo` 更新时，SDK 会通过该接口分发。
+   */
+  ::robot::quad::Subscription registerGnssInfoEvent(
+      ::robot::quad::GnssInfoEventCallback callback,
+      ::robot::quad::SubscribeOptions options = {});
+
 private:
   friend class Domain;
   struct Impl;

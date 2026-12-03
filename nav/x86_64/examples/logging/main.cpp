@@ -18,6 +18,8 @@ const char* logLevelText(robot::quad::LogLevel level) {
       return "警告";
     case robot::quad::LogLevel::ERROR:
       return "错误";
+    case robot::quad::LogLevel::OFF:
+      return "关闭";
   }
   return "未知";
 }
@@ -30,7 +32,6 @@ int main() {
     const std::string log_file = "./logs/quad_example.log";
 
     // 在构造 Robot 前完成日志配置。
-    robot::quad::Robot::setLogLevel(robot::quad::LogLevel::INFO);
     robot::quad::Robot::setConsoleLogLevel(robot::quad::LogLevel::INFO);
     robot::quad::Robot::setFileLogLevel(robot::quad::LogLevel::DEBUG);
     robot::quad::Robot::setLogFilePath(log_file);
@@ -41,6 +42,7 @@ int main() {
           std::cout << "[SDK][" << logLevelText(level) << "] "
                     << logger_name << "： " << message << "\n";
         });
+    robot::quad::Robot::setLogCallbackLevel(robot::quad::LogLevel::INFO);
 
     robot::quad::RobotOptions options;
     options.robot_ip = robot_ip;
@@ -54,6 +56,7 @@ int main() {
     std::cout << "已连接机器人：" << robot.getRobotIp() << "\n";
     std::cout << "控制台日志等级：INFO\n";
     std::cout << "文件日志等级：DEBUG\n";
+    std::cout << "回调日志等级：INFO\n";
     std::cout << "日志文件路径：" << log_file << "\n";
 
     robot.disconnect();

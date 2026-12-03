@@ -43,7 +43,7 @@ Quad SDK 是四足机器人面向用户的抽象层，提供：
 
 - 控制类接口如 `refreshMapResources()`、`startLocalization()`、`setMotionMode()`、`startNavigation()`、`setNavigationPaused()`、`stopNavigation()` 都是异步接口；示例中通常会用 `std::promise` / `std::future` 把回调结果转成同步等待，便于顺序演示接口调用流程。
 - 对于示例程序、调试工具或简单业务，优先使用 `getLocalizationState()`、`getNavigationState()`、`getPauseState()` 直接读取缓存即可，不必一开始就接入事件订阅。
-- 当业务需要实时 UI 刷新、后台事件流或长期监听时，再考虑 `registerLocalizationStateEvent()`、`registerNavigationStateEvent()`、`registerNavigationResultEvent()`、`registerPauseStateEvent()` 这类订阅接口。
+- 当业务需要实时 UI 刷新、后台事件流或长期监听时，再考虑 `registerLocalizationStateEvent()`、`registerGnssInfoEvent()`、`registerNavigationStateEvent()`、`registerNavigationResultEvent()`、`registerPauseStateEvent()` 这类订阅接口。
 
 ---
 
@@ -134,13 +134,15 @@ explicit Robot(const RobotOptions& options = RobotOptions{})
 
 | 方法 | 参数 | 返回值 | 说明 |
 |------|------|--------|------|
-| `setLogLevel` | `level`: [LogLevel](#loglevel) | `void` | 同时设置控制台与文件日志等级 |
 | `setConsoleLogLevel` | `level`: [LogLevel](#loglevel) | `void` | 单独设置控制台日志等级（默认 WARN） |
 | `setFileLogLevel` | `level`: [LogLevel](#loglevel) | `void` | 单独设置文件日志等级（默认 DEBUG） |
-| `setLogFilePath` | `file_path`: `const std::string&` | `void` | 设置日志文件路径（默认 `./logs/quad_sdk.log`） |
+| `setLogFilePath` | `file_path`: `const std::string&` | `void` | 设置日志文件路径；默认写入当前可执行文件所在目录下的 `logs/quad_sdk_YYYYMMDD_HHMMSS.log` |
 | `setLogCallback` | `callback`: [LogCallback](#logcallback) | `void` | 注册全局日志回调 |
+| `setLogCallbackLevel` | `level`: [LogLevel](#loglevel) | `void` | 单独设置日志回调等级（默认 OFF） |
 
-**环境变量覆盖**（仅在未显式配置时生效）: `ROBOT_QUAD_LOG_LEVEL` 可同时覆盖控制台与文件日志等级；`ROBOT_QUAD_CONSOLE_LOG_LEVEL`、`ROBOT_QUAD_FILE_LOG_LEVEL` 可分别覆盖控制台与文件日志等级。
+**环境变量覆盖**（仅在未显式配置时生效）: `ROBOT_QUAD_CONSOLE_LOG_LEVEL`、`ROBOT_QUAD_FILE_LOG_LEVEL` 可分别覆盖控制台与文件日志等级；`ROBOT_QUAD_LOG_FILE` 可覆盖默认日志文件路径。
+
+**默认日志文件**: 日志模块每次初始化时会创建一个新的默认日志文件，命名格式为 `quad_sdk_YYYYMMDD_HHMMSS.log`；通过 `setLogFilePath("")` 可恢复该默认策略。
 
 ---
 
@@ -175,6 +177,8 @@ explicit Robot(const RobotOptions& options = RobotOptions{})
 | `mode` | [MotionMode](#motionmode) | 目标运动模式 |
 | `callback` | [AsyncCommandCallback](#asynccommandcallback) | 异步命令回调；回调结果表示命令受理状态 |
 
+当前公开接口仅支持切换到 `MotionMode::Manual` 或 `MotionMode::Navigation`。
+
 **返回值**: [AsyncCommandId](#asynccommandid)，非零表示请求已受理，0 表示请求未入队
 
 #### `MotionMode getMotionMode() const`
@@ -197,7 +201,7 @@ explicit Robot(const RobotOptions& options = RobotOptions{})
 
 **返回值**: [AsyncCommandId](#asynccommandid)
 
-**说明**: 当前定点导航仅支持二维平面，实际只使用 `target.position.x`、`target.position.y` 与绕 Z 轴偏航角。可配合 [pose2DFromPose()](#pose2dfrompose)、[poseFromPose2D()](#posefrompose2d) 或 [poseFromXYYawDegrees()](#posefromxyyawdegrees) 使用。同一 SDK 实例同一时间只允许一个导航任务处于 active 生命周期；在上一任务到达终态或 `stopNavigation()` 完成前再次调用 `startNavigation()`，回调会返回 `SDK_NAVIGATION_BUSY`，且 SDK 不会下发新的导航命令。
+**说明**: 当前定点导航仅支持二维平面，实际只使用 `target.position.x`、`target.position.y` 与绕 Z 轴偏航角。可配合 [pose2DFromPose()](#pose2dfrompose)、[poseFromPose2D()](#posefrompose2d) 或 [poseFromXYYawDegrees()](#posefromxyyawdegrees) 使用。同一 SDK 实例在导航任务执行中再次调用 `startNavigation()` 会下发新的 `task_id`，由新任务顶替旧任务；旧启动命令的异步等待会返回 `SDK_COMMAND_SUPERSEDED`。若 PNS 在启动阶段通过 `/PNS/MOCTSTaskResult` 返回启动条件检查失败，异步回调会立即返回对应的 `NAV_START_*` 错误码。
 
 ### 5.3 循迹导航
 
@@ -215,7 +219,7 @@ explicit Robot(const RobotOptions& options = RobotOptions{})
 
 **返回值**: [AsyncCommandId](#asynccommandid)
 
-**说明**: 与定点导航相同，循迹导航受 SDK 导航 active 门禁保护；上一导航任务未结束前再次启动会返回 `SDK_NAVIGATION_BUSY`。
+**说明**: 与定点导航相同，循迹导航执行中再次启动导航会下发新的 `task_id` 顶替旧任务；旧启动命令的异步等待会返回 `SDK_COMMAND_SUPERSEDED`。若 PNS 在启动阶段通过 `/PNS/MOCTSTaskResult` 返回启动条件检查失败，异步回调会立即返回对应的 `NAV_START_*` 错误码。
 
 ### 5.4 停止与暂停
 
@@ -229,7 +233,7 @@ explicit Robot(const RobotOptions& options = RobotOptions{})
 
 **返回值**: [AsyncCommandId](#asynccommandid)
 
-**说明**: `stopNavigation()` 下发后，SDK 会继续保持导航 active，直到收到 `CANCELLED`、`IDLE`、`FINISHED` 或 `FAILED` 等停止/终态反馈后才允许新的 `startNavigation()`。
+**说明**: `stopNavigation()` 下发后，SDK 会继续保持导航任务门闩（active），直到收到 `CANCELLED`、`IDLE`、`FINISHED` 或 `FAILED` 等停止/终态反馈后才释放。该门闩用于跟踪任务生命周期，**不会**阻止新的 `startNavigation()`：停止完成前再次发起导航会分配新的 `task_id` 顶替旧任务。若旧的 `stopNavigation()` / `startNavigation()` 仍在异步等待中，可能收到 `SDK_COMMAND_SUPERSEDED`。
 
 #### `AsyncCommandId setNavigationPaused(bool paused, AsyncCommandCallback callback = {})`
 
@@ -398,6 +402,14 @@ while (true) {
 
 **说明**: 常见读取字段包括 `ready`、`fresh`、`pose.position.x / pose.position.y` 以及 `laser_quality`。对简单示例而言，启动定位或重定位后直接轮询该接口即可。
 
+#### `GnssInfo getGnssInfo() const`
+
+获取当前 GNSS 信息缓存。
+
+**返回值**: [GnssInfo](#gnssinfo)
+
+**说明**: 底层数据来自 `/PNS/GnssInfo`。常见读取字段包括 `fresh`、`longitude`、`latitude`、`altitude`、`heading` 以及 `position_status`。
+
 ### 6.3 状态订阅
 
 #### `Subscription registerLocalizationStateEvent(LocalizationStateEventCallback callback, SubscribeOptions options = {})`
@@ -417,13 +429,30 @@ while (true) {
 - 该接口适合实时 UI 刷新、长期监控或需要订阅位姿变化的场景。
 - 若只需在定位开始后等待状态就绪，继续轮询 `getLocalizationState()` 仍然是更简单的接入方式。
 
+#### `Subscription registerGnssInfoEvent(GnssInfoEventCallback callback, SubscribeOptions options = {})`
+
+订阅 GNSS 信息变化。
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `callback` | [GnssInfoEventCallback](#gnssinfoeventcallback) | GNSS 信息回调 |
+| `options` | [SubscribeOptions](#subscribeoptions) | 订阅选项：`replay_latest` 表示注册后先回放当前缓存，`only_changed` 表示仅在状态变化时回调，`fresh_only` 表示忽略非新鲜缓存 |
+
+**返回值**: [Subscription](#subscription)
+
+**说明**:
+
+- 当 `/PNS/GnssInfo` 更新时，SDK 会通过该接口分发 [GnssInfo](#gnssinfo)。
+- 该接口适合实时显示 GNSS 坐标、搜星数或 RTK 状态。
+- 若只需偶尔读取 GNSS 数据，继续轮询 `getGnssInfo()` 仍然是更简单的接入方式。
+
 ---
 
 ## 7. 资源模块：nav::ResourceModule
 
 **头文件**: `robot/quad/nav/resource_module.hpp`
 
-**简要说明**: 该模块负责地图资源缓存刷新、资源缓存读取、地图导出，以及场景/路径管理。
+**简要说明**: 该模块负责地图资源缓存刷新、资源缓存读取、地图导出，以及路径重命名。
 
 ### 7.1 资源同步
 
@@ -473,6 +502,8 @@ while (true) {
 | `save_dir` | `const std::string&` | 本地保存目录 |
 | `callback` | [MapTransferCallback](#maptransfercallback) | 导出结果回调 |
 | `options` | [MapTransferOptions](#maptransferoptions) | 导出超时参数 |
+
+**说明**: SDK 通过 FTP 从本体 `58021` 端口下载该子场景的 YAML、PGM 和 `GlobalMapVis.pcd`。不同狗平台的 FTP 账号不同，SDK 内置两组账号：先用一组下载，失败后再用另一组重试。`transfer_timeout` 与 `connect_timeout` 按单次尝试计时，因此一组失败后再试另一组时，最坏耗时约为单次超时的两倍。同一轮导出中，某个文件用哪组账号成功，后面的文件会优先继续用这组账号。
 
 ### 7.4 事件订阅
 
@@ -610,7 +641,7 @@ using AsyncCommandId = uint64_t;
 异步命令执行状态。
 
 ```cpp
-enum class AsyncCommandStatus {
+enum class AsyncCommandStatus : uint32_t {
     SUCCEEDED = 0,      // 命令成功完成
     TIMEOUT = 1,        // 命令等待超时
     PUBLISH_FAILED = 2,  // 命令发布失败
@@ -651,7 +682,7 @@ using AsyncCommandCallback = std::function<void(const AsyncCommandResult&)>;
 统一错误码。
 
 ```cpp
-enum class ErrorCode {
+enum class ErrorCode : uint32_t {
     SUCCESS = 0,
 
     // 导航错误 (10-99)
@@ -671,6 +702,10 @@ enum class ErrorCode {
     NAV_TF_ERROR = 35,
     NAV_PAT_EXCEEDED = 36,
     NAV_TASK_PATH_INVALID = 37,
+    NAV_START_LIDAR_ERROR = 43,
+    NAV_START_LIDAR_REBOOTING = 44,
+    NAV_START_NOT_STAND = 45,
+    NAV_START_NOT_WALK = 46,
 
     // SLAM 错误 (300-399)
     SLAM_NORMAL = 300,
@@ -699,31 +734,19 @@ enum class ErrorCode {
     SDK_IO_ERROR = 608,
     SDK_PROTOCOL_UNKNOWN_CODE = 609,
     SDK_COMMAND_SUPERSEDED = 610,
-    SDK_NAVIGATION_BUSY = 611,
+    SDK_NAVIGATION_BUSY = 611,   // 预留；现行实现不会返回
     SDK_INTERNAL_ERROR = 699,
 };
 ```
 
-#### ErrorItem {#erroritem}
-
-错误详情。
-
-```cpp
-struct ErrorItem {
-    ErrorCode   code{ErrorCode::SUCCESS};
-    std::string name;
-    std::string description_en;
-    std::string description_cn;
-    std::string detail;
-};
-```
+**说明**: `SDK_NAVIGATION_BUSY` 为预留错误码，当前实现不会返回该值。导航任务执行中再次调用 `startNavigation()` 会顶替旧任务；旧启动命令若仍在异步等待，则返回 `SDK_COMMAND_SUPERSEDED`。
 
 #### ErrorDescriptionLanguage {#errordescriptionlanguage}
 
 错误描述语言。
 
 ```cpp
-enum class ErrorDescriptionLanguage {
+enum class ErrorDescriptionLanguage : uint32_t {
     En,    // 英文描述
     Zh,    // 中文描述
 };
@@ -748,7 +771,7 @@ ROBOT_QUAD_API std::string formatErrorCodeForLog(
 导航任务状态。
 
 ```cpp
-enum class NavigationStatus {
+enum class NavigationStatus : uint32_t {
     IDLE = 0,      // 空闲
     RUNNING = 1,   // 执行中
     FINISHED = 2,  // 已完成
@@ -762,7 +785,7 @@ enum class NavigationStatus {
 地图资源事件类型。
 
 ```cpp
-enum class MapResourceEventType {
+enum class MapResourceEventType : uint32_t {
     SCENES_UPDATED = 0,
     TRAJECTORIES_UPDATED = 1,
     SCENE_REMOVED = 2,
@@ -834,6 +857,7 @@ struct NavigationState {
 ```cpp
 struct NavigationResult {
     NavigationStatus status{NavigationStatus::IDLE};
+    uint32_t         task_id{0};
     ErrorCode        error{ErrorCode::SUCCESS};
     bool             fresh{false};
 };
@@ -854,6 +878,8 @@ struct PauseState {
 
 子场景信息。
 
+该类型不是独立控制接口的参数或返回值；它通过 [SceneDetail](#scenedetail) 的 `sub_scenes` 字段间接公开，用户可从 [ResourceModule::getMapResources()](#71-资源同步) 返回的 [MapResourceSnapshot](#mapresourcesnapshot) 中读取。
+
 ```cpp
 struct SceneInfo {
     uint32_t    sub_scene_id{0};
@@ -865,6 +891,8 @@ struct SceneInfo {
 #### SceneDetail {#scenedetail}
 
 场景详情。
+
+该类型是地图资源快照的一部分，通过 [MapResourceSnapshot::scenes](#mapresourcesnapshot) 间接返回。
 
 ```cpp
 struct SceneDetail {
@@ -878,6 +906,8 @@ struct SceneDetail {
 
 导航路点。
 
+该类型不是独立控制接口的参数或返回值；它通过 [NavigationTrajectory](#navigationtrajectory) 的 `waypoints` 字段间接公开，用户可从 [ResourceModule::getMapResources()](#71-资源同步) 返回的 [MapResourceSnapshot](#mapresourcesnapshot) 中读取。
+
 ```cpp
 struct NavigationPoint {
     int32_t point_id{0};
@@ -889,6 +919,8 @@ struct NavigationPoint {
 #### NavigationPath {#navigationpath}
 
 导航路径。
+
+该类型是地图资源快照中的路径拓扑数据，`NavigationPath::path_id` 可作为循迹导航 [startNavigation(scene_name, path_id, ...)](#53-循迹导航) 的 `path_id` 参数来源。
 
 ```cpp
 struct NavigationPath {
@@ -903,6 +935,8 @@ struct NavigationPath {
 #### NavigationTrajectory {#navigationtrajectory}
 
 场景中的导航拓扑。
+
+该类型是地图资源快照的一部分，通过 [MapResourceSnapshot::trajectories](#mapresourcesnapshot) 间接返回。
 
 ```cpp
 struct NavigationTrajectory {
@@ -926,9 +960,45 @@ struct LocalizationState {
 };
 ```
 
+#### GnssFixStatus {#gnssfixstatus}
+
+GNSS 定位/定向精度状态。
+
+```cpp
+enum class GnssFixStatus : int32_t {
+    INVALID = 0,       // 定位不可用或无效
+    SINGLE_POINT = 1,  // 单点定位（米级误差）
+    RTK_FLOAT = 2,     // RTK 浮点解（分米级误差）
+    RTK_FIXED = 3      // RTK 固定解（厘米级误差）
+};
+```
+
+#### GnssInfo {#gnssinfo}
+
+GNSS 信息快照。底层 topic 为 `/PNS/GnssInfo`。
+
+```cpp
+struct GnssInfo {
+    double        timestamp{0};
+    double        longitude{0};
+    double        latitude{0};
+    double        altitude{0};
+    double        heading{0};
+    double        pitch{0};
+    double        roll{0};
+    int32_t       gnss1_satellite_count{0};
+    int32_t       gnss2_satellite_count{0};
+    GnssFixStatus position_status{GnssFixStatus::INVALID};
+    GnssFixStatus heading_status{GnssFixStatus::INVALID};
+    bool          fresh{false};
+};
+```
+
 #### MapResourceSnapshot {#mapresourcesnapshot}
 
 地图资源缓存快照。
+
+该类型由 [ResourceModule::getMapResources()](#71-资源同步) 直接返回；其中 `scenes` 和 `trajectories` 会继续暴露资源快照的嵌套数据模型，包括 [SceneDetail](#scenedetail)、[SceneInfo](#sceneinfo)、[NavigationTrajectory](#navigationtrajectory)、[NavigationPoint](#navigationpoint) 与 [NavigationPath](#navigationpath)。
 
 ```cpp
 struct MapResourceSnapshot {
@@ -959,6 +1029,7 @@ struct MapResourceEvent {
 | 类型 | 签名 |
 |------|------|
 | `LocalizationStateEventCallback` | `std::function<void(const LocalizationState&)>` |
+| `GnssInfoEventCallback` | `std::function<void(const GnssInfo&)>` |
 | `NavigationStateEventCallback` | `std::function<void(const NavigationState&)>` |
 | `NavigationResultEventCallback` | `std::function<void(const NavigationResult&)>` |
 | `PauseStateEventCallback` | `std::function<void(const PauseState&)>` |
@@ -969,17 +1040,6 @@ struct MapResourceEvent {
 
 ### 8.4 运动类型（motion/types.hpp）
 
-#### GaitType {#gaittype}
-
-机器人步态类型。
-
-```cpp
-enum class GaitType {
-    WALK = 0,  // 行走步态
-    RUN = 1,   // 奔跑步态
-};
-```
-
 #### MotionMode {#motionmode}
 
 机器人运动模式。
@@ -987,18 +1047,7 @@ enum class GaitType {
 ```cpp
 enum class MotionMode : uint32_t {
     Manual = 0,      // 手动控制模式
-    Assisted = 1,    // 辅助控制模式
     Navigation = 2,  // 导航模式
-};
-```
-
-#### MotionState {#motionstate}
-
-当前运动状态。
-
-```cpp
-struct MotionState {
-    GaitType gait{GaitType::WALK};
 };
 ```
 
@@ -1013,7 +1062,7 @@ struct MotionState {
 ```cpp
 struct RobotOptions {
     std::string robot_ip;          // 机器人 IP 地址
-    int         mqtt_port = 11058;  // MQTT 端口
+    uint16_t    mqtt_port = 11058;  // MQTT 端口
 };
 ```
 
@@ -1022,11 +1071,12 @@ struct RobotOptions {
 日志等级。
 
 ```cpp
-enum class LogLevel {
+enum class LogLevel : uint32_t {
     DEBUG = 0,  // 调试日志
     INFO = 1,   // 信息日志
     WARN = 2,   // 警告日志
-    ERROR = 3   // 错误日志
+    ERROR = 3,  // 错误日志
+    OFF = 4     // 关闭日志输出
 };
 ```
 
@@ -1039,6 +1089,8 @@ using LogCallback = std::function<void(LogLevel,
                                        const std::string& logger_name,
                                        const std::string& message)>;
 ```
+
+回调默认等级为 `LogLevel::OFF`。调用 `setLogCallbackLevel()` 后，回调可按独立等级接收日志，即使控制台和文件日志均关闭。
 
 ---
 
@@ -1061,9 +1113,9 @@ ROBOT_QUAD_VERSION_PATCH
 
 ```cpp
 inline constexpr const char* sdk_version_string() noexcept;
-inline constexpr int sdk_version_major() noexcept;
-inline constexpr int sdk_version_minor() noexcept;
-inline constexpr int sdk_version_patch() noexcept;
+inline constexpr uint32_t sdk_version_major() noexcept;
+inline constexpr uint32_t sdk_version_minor() noexcept;
+inline constexpr uint32_t sdk_version_patch() noexcept;
 ```
 
 | 函数 | 返回值 |
@@ -1084,12 +1136,13 @@ inline constexpr int sdk_version_patch() noexcept;
 | **Robot** | [RobotOptions](#robotoptions) |
 | **日志** | [LogLevel](#loglevel)、[LogCallback](#logcallback) |
 | **版本** | `ROBOT_QUAD_VERSION_*`、`sdk_version_string()`、`sdk_version_major()`、`sdk_version_minor()`、`sdk_version_patch()` |
-| **导航** | [NavigationModule](#navnavigationmodule)、[NavigationState](#navigationstate)、[NavigationStatus](#navigationstatus)、[NavigationTaskMode](#navigationtaskmode)、[NavigationOutputStatus](#navigationoutputstatus)、[NavigationPoint](#navigationpoint)、[NavigationPath](#navigationpath)、[NavigationTrajectory](#navigationtrajectory) |
-| **定位** | [MappingModule](#navmappingmodule)、[LocalizationState](#localizationstate) |
-| **资源** | [ResourceModule](#navresourcemodule)、[MapResourceSnapshot](#mapresourcesnapshot)、[MapResourceEvent](#mapresourceevent)、[MapResourceEventType](#mapresourceeventtype)、[MapTransferOptions](#maptransferoptions)、[SceneInfo](#sceneinfo)、[SceneDetail](#scenedetail) |
-| **运动** | [MotionMode](#motionmode)、[MotionState](#motionstate)、[GaitType](#gaittype) |
+| **导航控制** | [NavigationModule](#navnavigationmodule)、[NavigationState](#navigationstate)、[NavigationResult](#navigationresult)、[PauseState](#pausestate)、[NavigationStatus](#navigationstatus)、[NavigationTaskMode](#navigationtaskmode)、[NavigationOutputStatus](#navigationoutputstatus) |
+| **定位** | [MappingModule](#navmappingmodule)、[LocalizationState](#localizationstate)、[GnssInfo](#gnssinfo)、[GnssFixStatus](#gnssfixstatus) |
+| **资源接口** | [ResourceModule](#navresourcemodule)、[MapResourceSnapshot](#mapresourcesnapshot)、[MapResourceEvent](#mapresourceevent)、[MapResourceEventType](#mapresourceeventtype)、[MapTransferOptions](#maptransferoptions) |
+| **资源快照嵌套类型** | [SceneDetail](#scenedetail)、[SceneInfo](#sceneinfo)、[NavigationTrajectory](#navigationtrajectory)、[NavigationPoint](#navigationpoint)、[NavigationPath](#navigationpath) |
+| **运动** | [MotionMode](#motionmode) |
 | **通用** | [Pose](#pose)、[Pose2D](#pose2d)、[Point3D](#point3d)、[Quaternion](#quaternion)、[Subscription](#subscription)、[SubscribeOptions](#subscribeoptions)、[AsyncCommandId](#asynccommandid)、[AsyncCommandStatus](#asynccommandstatus)、[AsyncCommandResult](#asynccommandresult)、[AsyncCommandCallback](#asynccommandcallback) |
-| **错误** | [ErrorCode](#errorcode)、[ErrorItem](#erroritem)、[ErrorDescriptionLanguage](#errordescriptionlanguage) |
+| **错误** | [ErrorCode](#errorcode)、[ErrorDescriptionLanguage](#errordescriptionlanguage) |
 
 ### 按字母顺序
 
@@ -1101,8 +1154,9 @@ inline constexpr int sdk_version_patch() noexcept;
 | `AsyncCommandStatus` | [8.1](#81-通用类型commontypeshpp) |
 | `ErrorCode` | [8.2](#82-错误类型errorhpp) |
 | `ErrorDescriptionLanguage` | [8.2](#82-错误类型errorhpp) |
-| `ErrorItem` | [8.2](#82-错误类型errorhpp) |
-| `GaitType` | [8.4](#84-运动类型motiontypeshpp) |
+| `GnssFixStatus` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
+| `GnssInfo` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
+| `GnssInfoEventCallback` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
 | `LocalizationStateEventCallback` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
 | `LocalizationState` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
 | `LogCallback` | [8.5](#85-机器人类型robottypeshpp) |
@@ -1114,11 +1168,13 @@ inline constexpr int sdk_version_patch() noexcept;
 | `MapTransferCallback` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
 | `MapTransferOptions` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
 | `MotionMode` | [8.4](#84-运动类型motiontypeshpp) |
-| `MotionState` | [8.4](#84-运动类型motiontypeshpp) |
 | `NavigationOutputStatus` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
 | `NavigationPath` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
 | `NavigationPoint` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
+| `NavigationResult` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
+| `NavigationResultEventCallback` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
 | `NavigationState` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
+| `NavigationStateEventCallback` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
 | `NavigationStatus` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
 | `NavigationTaskMode` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |
 | `NavigationTrajectory` | [8.3](#83-导航定位与地图资源类型navtypeshpp) |

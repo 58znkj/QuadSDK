@@ -93,21 +93,13 @@ public:
   nav::Domain& nav();
 
   /**
-   * @brief 同时设置控制台与文件日志等级。
-   *
-   * 该配置为进程级全局配置，会影响后续创建或已存在的 Quad SDK 实例。
-   * 未显式配置时，控制台默认为 `LogLevel::WARN`，文件默认为 `LogLevel::DEBUG`。
-   *
-   * @note 在首次创建 `Robot` 之前，还可通过环境变量覆盖：`ROBOT_QUAD_LOG_LEVEL`（仅当控制台与文件均未通过 `setLogLevel` / `setConsoleLogLevel` / `setFileLogLevel` 显式设置时，同时作用于两者）、`ROBOT_QUAD_CONSOLE_LOG_LEVEL`、`ROBOT_QUAD_FILE_LOG_LEVEL`。
-   *
-   * @param level 日志等级。
-   */
-  static void setLogLevel(::robot::quad::LogLevel level);
-
-  /**
    * @brief 单独设置控制台日志等级。
    *
    * 未显式配置时，控制台默认为 `LogLevel::WARN`。
+   * 传入 `LogLevel::OFF` 时关闭控制台日志输出。
+   *
+   * @note 在首次创建 `Robot` 之前，还可通过环境变量
+   * `ROBOT_QUAD_CONSOLE_LOG_LEVEL` 覆盖。
    *
    * @param level 控制台日志等级。
    */
@@ -117,6 +109,10 @@ public:
    * @brief 单独设置文件日志等级。
    *
    * 未显式配置时，文件默认为 `LogLevel::DEBUG`。
+   * 传入 `LogLevel::OFF` 时关闭文件日志输出。
+   *
+   * @note 在首次创建 `Robot` 之前，还可通过环境变量
+   * `ROBOT_QUAD_FILE_LOG_LEVEL` 覆盖。
    *
    * @param level 文件日志等级。
    */
@@ -125,8 +121,12 @@ public:
   /**
    * @brief 设置日志文件路径。
    *
-   * 建议在创建首个 `Robot` 实例之前调用。该配置为进程级全局配置。传入空字符串时，
-   * 默认路径 `./logs/quad_sdk.log`。
+   * 建议在创建首个 `Robot` 实例之前调用。该配置为进程级全局配置。未显式配置时，
+   * SDK 会在日志初始化时写入当前可执行文件所在目录下的
+   * `logs/quad_sdk_YYYYMMDD_HHMMSS.log`。传入空字符串时恢复该默认策略。
+   *
+   * @note 在首次创建 `Robot` 之前，还可通过环境变量 `ROBOT_QUAD_LOG_FILE`
+   * 覆盖默认路径。显式调用本接口后，环境变量不再参与日志文件路径解析。
    *
    * @param file_path 日志文件路径。
    */
@@ -135,9 +135,21 @@ public:
   /**
    * @brief 注册全局日志回调。
    *
+   * 回调默认等级为 `LogLevel::OFF`。如需接收日志，请同时调用
+   * `setLogCallbackLevel()` 设置回调日志等级。回调等级独立于控制台和文件日志等级。
+   *
    * @param callback 日志回调；可为空。
    */
   static void setLogCallback(::robot::quad::LogCallback callback);
+
+  /**
+   * @brief 设置全局日志回调等级。
+   *
+   * 默认值为 `LogLevel::OFF`。即使控制台和文件日志均关闭，已注册的日志回调仍可按本等级接收日志。
+   *
+   * @param level 回调最低日志等级。
+   */
+  static void setLogCallbackLevel(::robot::quad::LogLevel level);
 
 private:
   struct Impl;

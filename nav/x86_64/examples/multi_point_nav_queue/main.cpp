@@ -36,7 +36,7 @@ struct Waypoint {
 
 struct AppConfig {
   std::string robot_ip{"192.168.3.20"};
-  std::string scene_name{"430"};
+  std::string scene_name{"test_pns"};
   std::vector<Waypoint> waypoints;
   std::chrono::milliseconds navigation_finish_timeout{
       kDefaultNavigationFinishTimeout};
@@ -58,6 +58,7 @@ struct NavigationStateWaiter {
   std::condition_variable condition;
   bool done{false};
   bool running_seen{false};
+  uint32_t task_id{0};
   quad::NavigationState state;
   Clock::time_point finish_time;
   quad::Subscription subscription;
@@ -84,8 +85,8 @@ quad::Pose makePose(float position_x,
 std::vector<Waypoint> defaultWaypoints() {
   return {
       {"point_1", makePose(1, 0, 0, 1.000f, 0.010f, 0.001f, -0.006f)},
-      {"point_2", makePose(2, 0, 0, 1, 0.010f, 0.001f, -0.004f)},
-      {"point_3", makePose(3, 0, 0, 0.872f, 0.017f, 0.004f, 0.489f)},
+      {"point_2", makePose(0, 0, 0, 1, 0.010f, 0.001f, -0.004f)},
+      {"point_3", makePose(1, 0, 0, 0.872f, 0.017f, 0.004f, 0.489f)},
   };
 }
 
@@ -276,11 +277,15 @@ std::string timestampText() {
   const auto now = std::chrono::system_clock::now();
   const auto time_value = std::chrono::system_clock::to_time_t(now);
   const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(
-                          now.time_since_epoch()) %
-                      1000;
+                           now.time_since_epoch()) %
+                       1000;
 
   std::tm local_time{};
+#if defined(_WIN32)
+  localtime_s(&local_time, &time_value);
+#else
   localtime_r(&time_value, &local_time);
+#endif
 
   std::ostringstream stream;
   stream << std::put_time(&local_time, "%F %T") << "."
@@ -367,6 +372,7 @@ void printNavigationResult(const char* label,
                            const quad::NavigationResult& result) {
   logInfo() << label
             << " status=" << navigationStatusText(result.status)
+            << " task_id=" << result.task_id
             << " error="
             << quad::formatErrorCodeForLog(
                    result.error, quad::ErrorDescriptionLanguage::Zh)
@@ -394,6 +400,7 @@ quad::NavigationResult navigationResultFromState(
     const quad::NavigationState& state) {
   quad::NavigationResult result;
   result.status = state.status;
+  result.task_id = state.task_id;
   result.error = state.error;
   result.fresh = state.fresh;
   return result;
@@ -594,9 +601,11 @@ std::shared_ptr<NavigationStateWaiter> createNavigationStateWaiter(
               }
               if (state.status == quad::NavigationStatus::RUNNING) {
                 waiter->running_seen = true;
+                waiter->task_id = state.task_id;
                 return;
               }
               if (!waiter->running_seen ||
+                  state.task_id != waiter->task_id ||
                   !isTerminalNavigationStatus(state.status)) {
                 return;
               }
@@ -745,7 +754,7 @@ int main(int argc, char** argv) {
                              : config.navigation_finish_timeout,
           &final_state,
           &finish_time,
-          !advance_this_point);
+          false);
       if (!terminal_ready && advance_this_point) {
         finish_time = Clock::now();
         const quad::NavigationResult final_result =

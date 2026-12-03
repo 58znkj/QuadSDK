@@ -170,7 +170,7 @@ struct SubscribeOptions {
 using AsyncCommandId = uint64_t;
 
 /** @brief 异步命令执行状态。 */
-enum class AsyncCommandStatus {
+enum class AsyncCommandStatus : uint32_t {
     SUCCEEDED = 0,         /**< 命令成功完成。 */
     TIMEOUT = 1,           /**< 命令等待超时。 */
     PUBLISH_FAILED = 2,    /**< 命令发布失败。 */

@@ -8,10 +8,10 @@
 - 运行自带 `quad_cli`
 - 在自己的 CMake 工程中接入 SDK
 
-本文以下路径默认基于发布包解压后的目录结构：
+本文以下路径默认基于发布包解压后的目录结构，其中 `{VERSION}` 请替换为实际基线版本：
 
 ```text
-x86_64/
+Quad_linux_x86_64_{VERSION}_GUOZI/
 ├── bin/
 ├── doc/
 ├── examples/
@@ -39,33 +39,29 @@ sudo apt-get install -y build-essential cmake
 
 解压后常用目录如下：
 
-- `x86_64/bin/quad_cli`
+- `Quad_linux_x86_64_{VERSION}_GUOZI/bin/quad_cli`
   CLI 调试工具
-- `x86_64/bin/quad_example_point_nav_workflow`
-  定点导航工作流示例可执行文件
-- `x86_64/bin/quad_example_multi_point_nav_queue`
+- `Quad_linux_x86_64_{VERSION}_GUOZI/bin/quad_example_multi_point_nav_queue`
   多点定点导航队列示例可执行文件
-- `x86_64/bin/quad_example_multi_point_nav_queue_current_config.sh`
+- `Quad_linux_x86_64_{VERSION}_GUOZI/bin/quad_example_multi_point_nav_queue_current_config.sh`
   多点导航队列当前调试配置脚本，可通过环境变量覆盖默认机器人 IP、场景和导航点
-- `x86_64/bin/quad_example_logging`
-  日志配置示例可执行文件
-- `x86_64/include/`
+- `Quad_linux_x86_64_{VERSION}_GUOZI/include/`
   头文件目录
-- `x86_64/lib/`
+- `Quad_linux_x86_64_{VERSION}_GUOZI/lib/`
   动态库目录
-- `x86_64/lib/cmake/robot/`
+- `Quad_linux_x86_64_{VERSION}_GUOZI/lib/cmake/robot/`
   CMake 包配置目录
-- `x86_64/doc/`
+- `Quad_linux_x86_64_{VERSION}_GUOZI/doc/`
   随包文档目录，包含发布包使用指南、CLI 说明、接口规格书和版本变更说明
-- `x86_64/doc/Quad_SDK版本变更说明.md`
+- `Quad_linux_x86_64_{VERSION}_GUOZI/doc/Quad_SDK版本变更说明.md`
   当前版本的对外变更记录
-- `x86_64/examples/`
+- `Quad_linux_x86_64_{VERSION}_GUOZI/examples/`
   最小示例工程
 
 如果只想先验证 SDK 是否可用，可以先运行：
 
 ```bash
-cd x86_64
+cd Quad_linux_x86_64_{VERSION}_GUOZI
 ./bin/quad_cli
 ```
 
@@ -81,10 +77,10 @@ target_link_libraries(your_app PRIVATE robot::sdk::quad)
 前提是让 CMake 能找到发布包中的：
 
 ```text
-x86_64/lib/cmake/robot/robot-config.cmake
+Quad_linux_x86_64_{VERSION}_GUOZI/lib/cmake/robot/robot-config.cmake
 ```
 
-因此，`CMAKE_PREFIX_PATH` 应指向解压后的 `x86_64` 目录。
+因此，`CMAKE_PREFIX_PATH` 应指向解压后的 `Quad_linux_x86_64_{VERSION}_GUOZI` 目录。
 
 ## 4. 添加 CMAKE_PREFIX_PATH 的几种方法
 
@@ -95,7 +91,7 @@ x86_64/lib/cmake/robot/robot-config.cmake
 ```bash
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_PREFIX_PATH=/absolute/path/to/x86_64
+  -DCMAKE_PREFIX_PATH=/absolute/path/to/Quad_linux_x86_64_{VERSION}_GUOZI
 cmake --build build -j
 ```
 
@@ -104,7 +100,7 @@ cmake --build build -j
 适合一个终端会话内反复构建：
 
 ```bash
-export CMAKE_PREFIX_PATH=/absolute/path/to/x86_64:$CMAKE_PREFIX_PATH
+export CMAKE_PREFIX_PATH=/absolute/path/to/Quad_linux_x86_64_{VERSION}_GUOZI:$CMAKE_PREFIX_PATH
 cmake -S . -B build
 cmake --build build -j
 ```
@@ -114,7 +110,7 @@ cmake --build build -j
 适合你明确知道 SDK 在固定目录，但不适合做通用开源工程默认写法：
 
 ```cmake
-list(PREPEND CMAKE_PREFIX_PATH "/absolute/path/to/x86_64")
+list(PREPEND CMAKE_PREFIX_PATH "/absolute/path/to/Quad_linux_x86_64_{VERSION}_GUOZI")
 find_package(robot CONFIG REQUIRED)
 ```
 
@@ -132,7 +128,7 @@ find_package(robot CONFIG REQUIRED)
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_PREFIX_PATH": "/absolute/path/to/x86_64"
+        "CMAKE_PREFIX_PATH": "/absolute/path/to/Quad_linux_x86_64_{VERSION}_GUOZI"
       }
     }
   ]
@@ -145,7 +141,7 @@ find_package(robot CONFIG REQUIRED)
 
 ```bash
 cmake -S . -B build \
-  -Drobot_DIR=/absolute/path/to/x86_64/lib/cmake/robot
+  -Drobot_DIR=/absolute/path/to/Quad_linux_x86_64_{VERSION}_GUOZI/lib/cmake/robot
 ```
 
 ## 5. 最小 CMake 工程示例
@@ -200,7 +196,7 @@ int main() {
 ```bash
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_PREFIX_PATH=/absolute/path/to/x86_64
+  -DCMAKE_PREFIX_PATH=/absolute/path/to/Quad_linux_x86_64_{VERSION}_GUOZI
 cmake --build build -j
 ```
 
@@ -215,25 +211,23 @@ Quad 的典型业务流程是：
 5. `nav().navigation().setMotionMode(robot::quad::MotionMode::Navigation)`
 6. 通过 `nav().navigation().startNavigation(scene_name, pose, ...)` 发起定点导航，或通过 `startNavigation(scene_name, path_id, ...)` 发起循迹导航
 
-同一 SDK 实例同一时间只允许一个导航任务处于 active 生命周期；上一导航任务到达终态或 `stopNavigation()` 完成前再次启动导航，会通过异步回调返回 `SDK_NAVIGATION_BUSY`。
+同一 SDK 实例在导航任务处于 active 生命周期时再次调用 `startNavigation()`，SDK 会下发新的 `task_id` 顶替旧任务；旧启动命令的异步等待会返回 `SDK_COMMAND_SUPERSEDED`。
 
 建议直接参考发布包中的示例：
 
-- `x86_64/bin/quad_example_point_nav_workflow`
-- `x86_64/bin/quad_example_multi_point_nav_queue`
-- `x86_64/bin/quad_example_multi_point_nav_queue_current_config.sh`
-- `x86_64/bin/quad_example_logging`
-- `x86_64/examples/pose_nav_workflow/main.cpp`
-- `x86_64/examples/multi_point_nav_queue/main.cpp`
-- `x86_64/examples/multi_point_nav_queue/run_current_config.sh`
-- `x86_64/examples/logging/main.cpp`
+- `Quad_linux_x86_64_{VERSION}_GUOZI/bin/quad_example_multi_point_nav_queue`
+- `Quad_linux_x86_64_{VERSION}_GUOZI/bin/quad_example_multi_point_nav_queue_current_config.sh`
+- `Quad_linux_x86_64_{VERSION}_GUOZI/examples/pose_nav_workflow/main.cpp`
+- `Quad_linux_x86_64_{VERSION}_GUOZI/examples/multi_point_nav_queue/main.cpp`
+- `Quad_linux_x86_64_{VERSION}_GUOZI/examples/multi_point_nav_queue/run_current_config.sh`
+- `Quad_linux_x86_64_{VERSION}_GUOZI/examples/logging/main.cpp`
 
 ## 7. 使用发布包示例工程
 
 发布包中自带了可直接构建的 examples：
 
 ```bash
-cd x86_64/examples
+cd Quad_linux_x86_64_{VERSION}_GUOZI/examples
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH=$(cd .. && pwd)
@@ -242,26 +236,25 @@ cmake --build build -j
 
 如果你偏好 `Ninja`，也可以在 `cmake` 命令中手动补充 `-G Ninja`；未安装 `Ninja` 不影响使用发布包。
 
-这里的 `CMAKE_PREFIX_PATH` 指向 examples 的上一级，也就是 `x86_64/`。
+这里的 `CMAKE_PREFIX_PATH` 指向 examples 的上一级，也就是 `Quad_linux_x86_64_{VERSION}_GUOZI/`。
 
 如果只想直接运行已编译好的示例，也可以：
 
 ```bash
-cd x86_64
-./bin/quad_example_point_nav_workflow
+cd Quad_linux_x86_64_{VERSION}_GUOZI
 ./bin/quad_example_multi_point_nav_queue --help
 ./bin/quad_example_multi_point_nav_queue_current_config.sh
-./bin/quad_example_logging
 ```
 
-`quad_example_multi_point_nav_queue_current_config.sh` 中的默认机器人 IP、场景名和导航点只适合作为模板。现场使用时请修改脚本，或通过 `ROBOT_IP`、`SCENE_NAME`、`ADVANCE_AFTER_MS`、`FINISH_TIMEOUT_MS` 等环境变量覆盖。
+`quad_example_multi_point_nav_queue_current_config.sh` 中的默认机器人 IP、场景名和导航点只适合作为模板。现场使用时请修改脚本，或通过 `ROBOT_IP`、`SCENE_NAME`、`ADVANCE_AFTER_MS`、`FINISH_TIMEOUT_MS`、`POINTS` 等环境变量覆盖。
+如果需要不修改脚本文件就替换导航点，可通过 `POINTS` 传入换行分隔的点位列表，每行格式为 `name,x,y,z,qw,qx,qy,qz`。
 
 ## 8. Linux 运行时注意事项
 
 Quad SDK 当前以动态库形式发布，Linux 下运行你自己的程序时，需要让程序能找到：
 
 ```text
-x86_64/lib/libquad.so
+Quad_linux_x86_64_{VERSION}_GUOZI/lib/libquad.so
 ```
 
 常见做法有两种。
@@ -273,7 +266,7 @@ x86_64/lib/libquad.so
 ### 做法 1：设置 `LD_LIBRARY_PATH`
 
 ```bash
-export LD_LIBRARY_PATH=/absolute/path/to/x86_64/lib:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=/absolute/path/to/Quad_linux_x86_64_{VERSION}_GUOZI/lib:$LD_LIBRARY_PATH
 ./build/quad_demo
 ```
 
@@ -293,17 +286,30 @@ endif()
 
 ### 8.1 日志文件默认位置
 
-SDK 的**默认日志文件**为**进程当前工作目录**（CWD）下的：
+SDK 的**默认日志目录**为**当前可执行文件所在目录**下的 `logs/`。日志模块每次初始化时会创建新的日志文件，文件名包含创建时间：
 
 ```text
-./logs/quad_sdk.log
+<exe所在目录>/logs/quad_sdk_YYYYMMDD_HHMMSS.log
 ```
 
-即在 CWD 下创建 `logs` 目录（若不存在）并写入 `quad_sdk.log`；从不同目录启动同一可执行文件时，日志可能落在不同绝对路径。
+例如直接运行发布包自带 CLI：
 
-通过 `robot::quad::Robot::setLogFilePath()` 传入**空字符串**时，也使用上述 `./logs/quad_sdk.log`（此情况下不再读取下文中的环境变量）。
+```bash
+cd Quad_linux_x86_64_{VERSION}_GUOZI
+./bin/quad_cli
+```
 
-若**从未调用** `setLogFilePath`，可设置环境变量 `ROBOT_QUAD_LOG_FILE` 为非空字符串以覆盖默认路径；未设置或为空时仍使用 `./logs/quad_sdk.log`。
+默认日志会写入：
+
+```text
+Quad_linux_x86_64_{VERSION}_GUOZI/bin/logs/quad_sdk_YYYYMMDD_HHMMSS.log
+```
+
+通过 `robot::quad::Robot::setLogFilePath()` 传入**空字符串**时，也会恢复上述默认策略，并在当次重新配置日志时生成新的时间戳日志文件。
+
+若**从未调用** `setLogFilePath`，可设置环境变量 `ROBOT_QUAD_LOG_FILE` 为非空字符串以覆盖默认路径；未设置或为空时仍使用上述默认策略。`ROBOT_QUAD_CONSOLE_LOG_LEVEL`、`ROBOT_QUAD_FILE_LOG_LEVEL` 可分别覆盖控制台与文件日志等级。
+
+`quad_cli` 仅打开主菜单时不会创建 `Robot`，因此通常要在执行连接机器人、显式传入 `--log-file`，或调用任一日志配置接口后才会初始化日志模块并创建日志文件。
 
 ## 9. 常见问题
 
@@ -311,8 +317,8 @@ SDK 的**默认日志文件**为**进程当前工作目录**（CWD）下的：
 
 优先检查：
 
-- `CMAKE_PREFIX_PATH` 是否指向了解压后的 `x86_64/`
-- 或 `robot_DIR` 是否指向了 `x86_64/lib/cmake/robot`
+- `CMAKE_PREFIX_PATH` 是否指向了解压后的 `Quad_linux_x86_64_{VERSION}_GUOZI/`
+- 或 `robot_DIR` 是否指向了 `Quad_linux_x86_64_{VERSION}_GUOZI/lib/cmake/robot`
 - 发布包中的 `lib/cmake/robot/robot-config.cmake` 是否存在
 
 ### 9.2 链接成功但运行时报找不到 `.so`
@@ -342,7 +348,7 @@ SDK 的**默认日志文件**为**进程当前工作目录**（CWD）下的：
 对普通业务工程，推荐用下面这套最稳妥的方式：
 
 1. 发布包解压到固定目录
-2. 配置 `CMAKE_PREFIX_PATH=/absolute/path/to/x86_64`
+2. 配置 `CMAKE_PREFIX_PATH=/absolute/path/to/Quad_linux_x86_64_{VERSION}_GUOZI`
 3. `find_package(robot CONFIG REQUIRED)`
 4. `target_link_libraries(your_app PRIVATE robot::sdk::quad)`
 5. 运行时配置 `LD_LIBRARY_PATH` 或 `RPATH`

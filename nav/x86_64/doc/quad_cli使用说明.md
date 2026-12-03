@@ -28,11 +28,13 @@ cd x86_64
 
 ```bash
 ./bin/quad_cli --help
-./bin/quad_cli --log-level INFO
 ./bin/quad_cli --console-log-level DEBUG
+./bin/quad_cli --console-log-level OFF
 ./bin/quad_cli --file-log-level INFO
 ./bin/quad_cli --log-file ./quad_cli.log
 ```
+
+未传入 `--log-file` 时，CLI 首次初始化 SDK 日志后，会在 `quad_cli` 所在目录下创建 `logs/quad_sdk_YYYYMMDD_HHMMSS.log`。例如发布包内运行时，默认目录为 `x86_64/bin/logs/`。仅打开 CLI 主菜单不会创建 `Robot`，因此通常要在连接机器人或显式传入日志参数后才会生成日志文件。
 
 当前 `quad_cli` 默认机器人 IP 为 `192.168.1.103`。
 
@@ -124,7 +126,6 @@ cd x86_64
 执行 `61`，建议切到：
 
 - `0` 手动
-- `1` 辅助
 - `2` 导航
 
 做导航前通常应设置为 `2`。
@@ -191,7 +192,13 @@ error=32 (距离路线太远)
 - 选择的路径是否正确
 - 机器人当前位置是否离轨迹起点过远
 
-### 7.2 为什么看到“输入 q 回车仅退出等待，导航会继续执行”
+### 7.2 导出地图时日志出现 `Login denied`，但随后仍然成功
+
+菜单 `46` 会从本体 FTP 下载地图。不同狗平台使用的 FTP 账号不同，SDK 会先试一组，登录或下载失败后再自动换另一组。日志里可能先看到某次 `FTP download failed ... Login denied`，接着出现 `FTP download retry with alternate account`，最后 `FTP download completed successfully`。这表示第一次账号不被这台狗接受，第二次已经换成另一组账号并完成下载。
+
+如果两组都失败，CLI 会打印地图导出失败。此时再检查本体 FTP 服务、`58021` 端口和保存目录。
+
+### 7.3 为什么看到“输入 q 回车仅退出等待，导航会继续执行”
 
 这是 CLI 的本地等待逻辑，不等于给机器人发送停止导航。  
 如果要真正停止导航，请执行 `65`。

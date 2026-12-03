@@ -3,11 +3,12 @@
 
 /**
  * @file error.hpp
- * @brief Quad SDK 统一错误码与错误详情结构定义。
+ * @brief Quad SDK 统一错误码与错误格式化接口定义。
  */
 
 #include <robot/quad/export.hpp>
 
+#include <cstdint>
 #include <string>
 
 namespace robot {
@@ -19,7 +20,7 @@ namespace quad {
  * 枚举值当前覆盖 Quad facade 已公开的导航、定位/SLAM 与 SDK 运行时错误，
  * 以便上层仅通过一个错误域完成判断与日志记录。
  */
-enum class ErrorCode {
+enum class ErrorCode : uint32_t {
     SUCCESS = 0,                                 /**< 成功。 */
 
     NAV_UNKNOWN_TASK = 10,                       /**< 导航任务不存在或不可识别。 */
@@ -38,6 +39,10 @@ enum class ErrorCode {
     NAV_TF_ERROR = 35,                           /**< 坐标变换异常。 */
     NAV_PAT_EXCEEDED = 36,                       /**< 规划路径超出限制。 */
     NAV_TASK_PATH_INVALID = 37,                  /**< 导航任务路径无效。 */
+    NAV_START_LIDAR_ERROR = 43,                  /**< 导航启动条件检查失败：雷达故障。 */
+    NAV_START_LIDAR_REBOOTING = 44,              /**< 导航启动条件检查失败：雷达重启中。 */
+    NAV_START_NOT_STAND = 45,                    /**< 导航启动条件检查失败：机器人不在站立高度。 */
+    NAV_START_NOT_WALK = 46,                     /**< 导航启动条件检查失败：机器人不在行走步态。 */
 
     SLAM_NORMAL = 300,                           /**< SLAM 正常。 */
     SLAM_UNABLE_START = 301,                     /**< SLAM 无法启动。 */
@@ -68,17 +73,8 @@ enum class ErrorCode {
     SDK_INTERNAL_ERROR = 699,                    /**< SDK 内部错误。 */
 };
 
-/** @brief 错误详情。 */
-struct ErrorItem {
-    ErrorCode   code{ErrorCode::SUCCESS};    /**< 统一错误码。 */
-    std::string name;                        /**< 错误名称。 */
-    std::string description_en;              /**< 英文描述。 */
-    std::string description_cn;              /**< 中文描述。 */
-    std::string detail;                      /**< 补充诊断信息。 */
-};
-
 /** @brief 错误描述语言。 */
-enum class ErrorDescriptionLanguage {
+enum class ErrorDescriptionLanguage : uint32_t {
     En,    /**< 英文描述。 */
     Zh,    /**< 中文描述。 */
 };

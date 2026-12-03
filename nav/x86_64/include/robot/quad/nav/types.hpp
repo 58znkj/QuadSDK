@@ -23,7 +23,7 @@ struct MapTransferOptions {
 };
 
 /** @brief 导航任务状态。 */
-enum class NavigationStatus {
+enum class NavigationStatus : uint32_t {
     IDLE = 0,         /**< 空闲。 */
     RUNNING = 1,      /**< 执行中。 */
     FINISHED = 2,     /**< 已完成。 */
@@ -63,6 +63,7 @@ struct NavigationState {
 /** @brief 最近一次导航终态结果。 */
 struct NavigationResult {
     NavigationStatus status{NavigationStatus::IDLE};    /**< 最近一次导航终态。 */
+    uint32_t         task_id{0};                         /**< 最近一次导航终态对应的任务 ID。 */
     ErrorCode        error{ErrorCode::SUCCESS};         /**< 统一错误码，由 SDK 映射自协议层。 */
     bool             fresh{false};                      /**< 当前连接周期内是否已收到有效终态上报。 */
 };
@@ -119,6 +120,30 @@ struct LocalizationState {
     bool  fresh{false};         /**< 当前连接周期内是否已收到有效上报。 */
 };
 
+/** @brief GNSS 定位/定向精度状态。 */
+enum class GnssFixStatus : int32_t {
+    INVALID = 0,       /**< 定位不可用或无效。 */
+    SINGLE_POINT = 1,  /**< 单点定位（米级误差）。 */
+    RTK_FLOAT = 2,     /**< RTK 浮点解（分米级误差）。 */
+    RTK_FIXED = 3      /**< RTK 固定解（厘米级误差）。 */
+};
+
+/** @brief GNSS 信息快照。 */
+struct GnssInfo {
+    double        timestamp{0};                              /**< 时间戳。 */
+    double        longitude{0};                              /**< 经度。 */
+    double        latitude{0};                               /**< 纬度。 */
+    double        altitude{0};                               /**< 高度。 */
+    double        heading{0};                                /**< 航向角。 */
+    double        pitch{0};                                  /**< 俯仰角。 */
+    double        roll{0};                                   /**< 横滚角。 */
+    int32_t       gnss1_satellite_count{0};                  /**< GNSS1 天线搜星数。 */
+    int32_t       gnss2_satellite_count{0};                  /**< GNSS2 天线搜星数。 */
+    GnssFixStatus position_status{GnssFixStatus::INVALID};   /**< 定位精度状态。 */
+    GnssFixStatus heading_status{GnssFixStatus::INVALID};      /**< 定向精度状态。 */
+    bool          fresh{false};                              /**< 当前连接周期内是否已收到有效上报。 */
+};
+
 /** @brief 地图资源缓存快照。 */
 struct MapResourceSnapshot {
     std::vector<SceneDetail>          scenes;                       /**< 场景列表缓存。 */
@@ -131,7 +156,7 @@ struct MapResourceSnapshot {
 };
 
 /** @brief 地图资源事件类型。 */
-enum class MapResourceEventType {
+enum class MapResourceEventType : uint32_t {
     SCENES_UPDATED = 0,         /**< 场景列表已更新。 */
     TRAJECTORIES_UPDATED = 1,   /**< 轨迹列表已更新。 */
     SCENE_REMOVED = 2,          /**< 场景已删除。 */
@@ -150,6 +175,8 @@ struct MapResourceEvent {
 /** @brief 定位状态事件回调。 */
 using LocalizationStateEventCallback =
     std::function<void(const LocalizationState&)>;
+/** @brief GNSS 信息事件回调。 */
+using GnssInfoEventCallback = std::function<void(const GnssInfo&)>;
 /** @brief 导航状态事件回调。 */
 using NavigationStateEventCallback = std::function<void(const NavigationState&)>;
 /** @brief 导航结果事件回调。 */
